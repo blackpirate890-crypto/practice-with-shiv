@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Practice With Shiv</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial;background:#f4f7fb;color:#172033}
+header{background:#111827;color:white;padding:18px 5%;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:24px;font-weight:800}.tag{opacity:.75;font-size:13px}
+main{max-width:1050px;margin:35px auto;padding:0 18px}.card{background:white;border-radius:18px;padding:24px;margin-bottom:18px;box-shadow:0 8px 30px #17203312}
+h1,h2{margin-top:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+input,textarea,select{width:100%;padding:12px;border:1px solid #d8deea;border-radius:10px;margin:7px 0 12px;font:inherit}
+button{border:0;border-radius:10px;padding:11px 16px;background:#111827;color:white;font-weight:700;cursor:pointer}button.alt{background:#e9eef6;color:#111827}button.danger{background:#b42318}
+.hidden{display:none!important}.muted{color:#64748b}.pill{display:inline-block;padding:4px 9px;border-radius:99px;background:#e9eef6;font-size:12px}
+.option{display:block;border:1px solid #dbe2ee;border-radius:10px;padding:12px;margin:8px 0;cursor:pointer}.option:hover{background:#f8fafc}
+.q{padding:18px 0;border-bottom:1px solid #edf0f5}.timer{position:sticky;top:10px;background:#fff1f2;color:#9f1239;padding:10px;border-radius:10px;font-weight:800;text-align:center;margin-bottom:15px}
+table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #edf0f5;text-align:left;font-size:14px}
+.alert{padding:12px;border-radius:10px;background:#fff7ed;margin-bottom:15px}
+</style>
+</head>
+<body>
+<header><div><div class="logo">Practice With Shiv</div><div class="tag">Online Exam & Practice Platform</div></div><button id="logout" class="hidden" onclick="logout()">Logout</button></header>
+<main>
+<section id="login" class="card">
+<h1>Student Login</h1><p class="muted">Login only with the ID & password provided by your teacher.</p>
+<form onsubmit="studentLogin(event)">
+<input id="sid" placeholder="Student ID" required>
+<input id="spass" type="password" placeholder="Password" required>
+<button>Login</button>
+</form>
+<hr><h2>Admin</h2>
+<form onsubmit="adminLogin(event)">
+<input id="aid" placeholder="Admin username" required><input id="apass" type="password" placeholder="Admin password" required><button class="alt">Admin Login</button>
+</form><p id="msg"></p>
+</section>
+
+<section id="student" class="hidden">
+<div class="card"><h1 id="welcome"></h1><p class="muted">Choose an available exam. Your score will appear after submission.</p></div>
+<div id="exams" class="grid"></div>
+<div class="card"><h2>My Results</h2><div id="results"></div></div>
+</section>
+
+<section id="exam" class="hidden">
+<div class="card"><div class="timer" id="timer"></div><h1 id="examTitle"></h1><form id="examForm"></form><button onclick="submitExam()">Submit Exam</button></div>
+</section>
+
+<section id="admin" class="hidden">
+<div class="card"><h1>Admin Control Panel</h1><div id="stats" class="grid"></div></div>
+<div class="card"><h2>Create Student</h2><form onsubmit="createStudent(event)" class="grid"><div><input id="newSid" placeholder="Student ID" required><input id="newName" placeholder="Student name" required><input id="newPass" placeholder="Password" required></div><div><button>Create Student</button><p class="muted">Give this ID/password to only that student.</p></div></form></div>
+<div class="card"><h2>Students</h2><div id="students"></div></div>
+<div class="card"><h2>Create Exam</h2><form onsubmit="createExam(event)"><input id="etitle" placeholder="Exam title" required><textarea id="edesc" placeholder="Description"></textarea><input id="eduration" type="number" value="30" min="1" placeholder="Duration in minutes"><button>Create Exam</button></form></div>
+<div class="card"><h2>Exams & Questions</h2><div id="adminExams"></div></div>
+<div class="card"><h2>Student Results</h2><div id="adminResults"></div></div>
+</section>
+</main>
+<script>
+let currentAttempt=null,currentExam=null,timerInt=null;
+
+async function api(url,opt={}){const r=await fetch(url,{headers:{"Content-Type":"application/json"},...opt});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Request failed");return d}
+function show(id){["login","student","exam","admin"].forEach(x=>document.getElementById(x).classList.toggle("hidden",x!==id));document.getElementById("logout").classList.toggle("hidden",id==="login")}
+function err(e){document.getElementById("msg").textContent=e.message}
+
+async function studentLogin(e){e.preventDefault();try{const d=await api("/api/login/student",{method:"POST",body:JSON.stringify({studentId:sid.value,password:spass.value})});welcome.textContent="Welcome, "+d.name;show("student");loadStudent()}catch(e){err(e)}}
+async function adminLogin(e){e.preventDefault();try{await api("/api/login/admin",{method:"POST",body:JSON.stringify({username:aid.value,password:apass.value})});show("admin");loadAdmin()}catch(e){err(e)}}
+async function logout(){await api("/api/logout",{method:"POST"});location.reload()}
+
+async function loadStudent(){const ex=await api("/api/exams");exams.innerHTML=ex.map(x=>`<div class="card"><h2>${esc(x.title)}</h2><p>${esc(x.description)}</p><span class="pill">${x.duration_minutes} min</span> <button onclick="startExam(${x.id})">Start Exam</button></div>`).join("")||"<div class='card'>No published exams yet.</div>";const r=await api("/api/results");results.innerHTML=r.map(x=>`<p><b>${esc(x.title)}</b> — ${x.score}/${x.total_marks} <span class="pill">Submitted</span></p>`).join("")||"<p class='muted'>No results yet.</p>"}
+async function startExam(id){currentExam=id;const d=await api("/api/exams/"+id+"/start",{method:"POST"});currentAttempt=d.attemptId;const x=await api("/api/attempt/"+currentAttempt);examTitle.textContent=x.attempt.title;examForm.innerHTML=x.questions.map((q,i)=>`<div class="q"><b>Q${i+1}. ${esc(q.question_text)}</b><label class="option"><input type="radio" name="q${q.id}" value="A"> A. ${esc(q.option_a)}</label><label class="option"><input type="radio" name="q${q.id}" value="B"> B. ${esc(q.option_b)}</label><label class="option"><input type="radio" name="q${q.id}" value="C"> C. ${esc(q.option_c)}</label><label class="option"><input type="radio" name="q${q.id}" value="D"> D. ${esc(q.option_d)}</label></div>`).join("");show("exam");startTimer(x.attempt.started_at,x.attempt.duration_minutes)}
+function startTimer(start,dur){clearInterval(timerInt);const end=start+dur*60000;function tick(){let left=Math.max(0,end-Date.now());timer.textContent="Time left: "+Math.floor(left/60000)+":"+String(Math.floor(left/1000)%60).padStart(2,"0");if(left<=0){clearInterval(timerInt);submitExam(true)}}tick();timerInt=setInterval(tick,1000)}
+async function submitExam(auto=false){if(!currentAttempt)return;const ans={};document.querySelectorAll("#examForm input:checked").forEach(x=>ans[x.name.slice(1)]=x.value);try{const r=await api("/api/attempt/"+currentAttempt+"/submit",{method:"POST",body:JSON.stringify({answers:ans})});clearInterval(timerInt);alert((auto?"Time over. Auto-submitted. ":"")+"Score: "+r.score+" / "+r.totalMarks);currentAttempt=null;show("student");loadStudent()}catch(e){alert(e.message)}}
+async function loadAdmin(){const s=await api("/api/admin/dashboard");stats.innerHTML=`<div class="card"><b>Students</b><h2>${s.students}</h2></div><div class="card"><b>Exams</b><h2>${s.exams}</h2></div><div class="card"><b>Published</b><h2>${s.published}</h2></div><div class="card"><b>Submitted Attempts</b><h2>${s.attempts}</h2></div>`;loadStudents();loadAdminExams();loadAdminResults()}
+async function createStudent(e){e.preventDefault();try{await api("/api/admin/students",{method:"POST",body:JSON.stringify({studentId:newSid.value,name:newName.value,password:newPass.value})});e.target.reset();loadStudents();loadAdmin()}catch(e){alert(e.message)}}
+async function loadStudents(){const a=await api("/api/admin/students");students.innerHTML=`<table><tr><th>ID</th><th>Name</th><th>Status</th><th>Action</th></tr>${a.map(x=>`<tr><td>${esc(x.student_id)}</td><td>${esc(x.name)}</td><td>${x.active_session?"Online":"Offline"}</td><td><button class="alt" onclick="forceLogout(${x.id})">Force Logout</button> <button class="danger" onclick="toggleStudent(${x.id})">${x.active?"Disable":"Enable"}</button></td></tr>`).join("")}</table>`}
+async function forceLogout(id){await api("/api/admin/students/"+id+"/force-logout",{method:"POST"});loadStudents()}
+async function toggleStudent(id){await api("/api/admin/students/"+id+"/toggle",{method:"POST"});loadStudents()}
+async function createExam(e){e.preventDefault();try{await api("/api/admin/exams",{method:"POST",body:JSON.stringify({title:etitle.value,description:edesc.value,duration:eduration.value})});e.target.reset();loadAdminExams();loadAdmin()}catch(e){alert(e.message)}}
+async function loadAdminExams(){const a=await api("/api/admin/exams");adminExams.innerHTML=a.map(x=>`<div class="card"><h3>${esc(x.title)}</h3><p>${x.question_count} questions · ${x.duration_minutes} min · ${x.published?"Published":"Draft"}</p><button onclick="addQuestion(${x.id})">Add Question</button> <button class="alt" onclick="publishExam(${x.id})">${x.published?"Unpublish":"Publish"}</button></div>`).join("")||"<p>No exams.</p>"}
+async function addQuestion(id){const q=prompt("Question text");if(!q)return;const a=prompt("Option A"),b=prompt("Option B"),c=prompt("Option C"),d=prompt("Option D"),correct=(prompt("Correct option: A/B/C/D")||"").toUpperCase(),marks=prompt("Marks","1");try{await api("/api/admin/exams/"+id+"/questions",{method:"POST",body:JSON.stringify({question:q,a,b,c,d,correct,marks})});loadAdminExams()}catch(e){alert(e.message)}}
+async function publishExam(id){await api("/api/admin/exams/"+id+"/publish",{method:"POST"});loadAdminExams();loadAdmin()}
+async function loadAdminResults(){const a=await api("/api/admin/results");adminResults.innerHTML=`<table><tr><th>Student</th><th>Exam</th><th>Score</th><th>Submitted</th></tr>${a.map(x=>`<tr><td>${esc(x.name)} (${esc(x.student_id)})</td><td>${esc(x.title)}</td><td>${x.score}/${x.total_marks}</td><td>${new Date(x.submitted_at).toLocaleString()}</td></tr>`).join("")}</table>`}
+function esc(s){return String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m]))}
+(async()=>{try{const m=await api("/api/me");if(m.loggedIn&&m.role==="student"){welcome.textContent="Welcome, "+m.student.name;show("student");loadStudent()}else if(m.loggedIn&&m.role==="admin"){show("admin");loadAdmin()}}catch{}})();
+</script>
+</body></html>
